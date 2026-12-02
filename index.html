@@ -50,7 +50,7 @@ header b{letter-spacing:-.025em}
 nav button[aria-pressed=true]{box-shadow:0 3px 9px #355b4920}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #49775b;outline-offset:2px}
 @media(max-width:620px){.hero{min-height:0}}
-#cloudPanel{margin:14px 0}#cloudPanel .row{margin-bottom:8px}#cloudLogin{align-items:end}#cloudStatus{color:#4a6256;font-size:14px}</style>
+#cloudPanel{margin:14px 0}#cloudPanel .row{margin-bottom:8px}#cloudLogin{align-items:end}#cloudStatus{color:#4a6256;font-size:14px}.reminder-history{margin-top:12px}.reminder-history time{display:block;color:#4a6256;font-size:14px}.reminder-item .completed-text{flex:1;min-width:0;overflow-wrap:anywhere}.reminder-item .complete-button{padding-inline:8px}</style>
 <header><b>▦ 현장관리</b><span>공사관리 대시보드</span></header>
 <main><section class="hero"><div><h1>오산 AMK</h1><p id="today"></p></div><button id="addHero">＋ 기록 추가</button></section><section class="panel" id="cloudPanel">
  <div class="row"><h2>기록 저장</h2><span id="cloudStatus" aria-live="polite">브라우저에 저장 중</span></div>
@@ -79,7 +79,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <div class="reminder-grid" id="reminderList"></div>
 </section>
 <nav aria-label="관리 메뉴" id="nav"></nav>
-<section class="panel"><div class="row"><h2 id="heading"></h2><div class="actions"><div id="logViews" class="actions" hidden><button id="dailyLog" aria-pressed="true">일일 작업일보</button><button id="monthLog" aria-pressed="false">월간 작업일보</button></div><label id="logMonthLabel" hidden>작성 월 <input id="logMonth" type="month" required></label><div id="dateLabel" class="date-tools"><label>조회일 <input type="date" id="date"></label><button id="clearDate">전체 날짜</button></div><button id="export" title="이 항목에 저장된 모든 날짜의 기록을 다운로드합니다">엑셀 다운로드</button><button class="primary" id="add">＋ 추가</button></div></div><section id="monthly" hidden aria-label="월별 집계"><div class="row"><strong id="monthlyTitle"></strong><label><span id="monthStartLabel">시작 월</span> <input id="monthStart" type="month"></label></div><div class="table" id="monthlyTable" tabindex="0" aria-labelledby="monthlyTitle"></div></section><div id="dailySummary" class="daily-summary" hidden></div><div class="table" id="table"></div></section>
+<section class="panel"><div class="row"><h2 id="heading"></h2><div class="actions"><div id="logViews" class="actions" hidden><button id="dailyLog" aria-pressed="true">일일 작업일보</button><button id="monthLog" aria-pressed="false">월간 작업일보</button></div><label id="logMonthLabel" hidden>작성 월 <input id="logMonth" type="month" required></label><div id="dateLabel" class="date-tools"><label>조회일 <input type="date" id="date"></label><button id="clearDate">전체 날짜</button></div><button id="export" title="이 항목에 저장된 모든 날짜의 기록을 다운로드합니다">엑셀 다운로드</button><button class="primary" id="add">＋ 추가</button></div></div><section id="monthly" hidden aria-label="월별 집계"><div class="row"><strong id="monthlyTitle"></strong><label><span id="monthStartLabel">시작 월</span> <input id="monthStart" type="month"></label></div><div class="table" id="monthlyTable" tabindex="0" aria-labelledby="monthlyTitle"></div></section><div id="dailySummary" class="daily-summary" hidden></div><div class="table" id="table"></div><section id="reminderHistoryPanel" class="reminder-history" hidden><div class="row"><label>완료된 메모 검색 <input id="reminderSearch" type="search" placeholder="메모 내용, 구분 또는 날짜"></label><span id="reminderMatches" aria-live="polite"></span></div><div class="reminder-group" id="reminderHistory"></div></section></section>
 <footer><span id="storageNote">입력한 기록은 현재 브라우저에 저장됩니다.</span></footer></div></main>
 <dialog id="editor"><form id="form"><h2 id="editTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">취소</button><button class="primary" type="submit">저장</button></div></form></dialog>
 <script>
@@ -221,16 +221,39 @@ function renderMonthLog(records){
 }
 const reminderLabels={tomorrow:'내일 할 일',important:'잊으면 안 될 일'};
 let editingReminder=null;
-function renderReminders(){
- const pending=data.reminders.filter(r=>!r.done).length;
- $('reminderCount').textContent='미완료 '+pending+'건';
- $('reminderList').innerHTML=Object.entries(reminderLabels).map(([type,label])=>{
-   const records=data.reminders.filter(r=>r.type===type).sort((a,b)=>Number(a.done)-Number(b.done));
-   const items=records.map(r=>'<li class="reminder-item '+(r.done?'done':'')+'"><label><input type="checkbox" data-reminder-check="'+esc(r.id)+'" '+(r.done?'checked':'')+'><span>'+esc(r.text)+(r.due?'<small>'+esc(r.due)+(r.due<today&&!r.done?' · 기한 지남':'')+'</small>':'')+'</span></label><button data-reminder-edit="'+esc(r.id)+'">수정</button><button data-reminder-delete="'+esc(r.id)+'">삭제</button></li>').join('');
-   return '<section class="reminder-group"><h3>'+label+'</h3>'+(items?'<ul>'+items+'</ul>':'<p class="reminder-empty">등록된 메모가 없어요.</p>')+'</section>';
- }).join('');
-}
-function clearReminderEdit(){
+const completionFormat=new Intl.DateTimeFormat('ko-KR',{
+   dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'
+ });
+ function renderReminders(){
+   const pending=data.reminders.filter(r=>!r.done);
+   $('reminderCount').textContent='미완료 '+pending.length+'건';
+   $('reminderList').innerHTML=Object.entries(reminderLabels).map(([type,label])=>{
+     const records=pending.filter(r=>r.type===type);
+     const items=records.map(r=>'<li class="reminder-item"><div class="completed-text"><span>'+esc(r.text)+'</span>'+(r.due?'<small>'+esc(r.due)+(r.due<today?' · 기한 지남':'')+'</small>':'')+'</div><button class="primary complete-button" data-reminder-complete="'+esc(r.id)+'">완료</button><button data-reminder-edit="'+esc(r.id)+'">수정</button><button data-reminder-delete="'+esc(r.id)+'">삭제</button></li>').join('');
+     return '<section class="reminder-group"><h3>'+label+'</h3>'+(items?'<ul>'+items+'</ul>':'<p class="reminder-empty">등록된 메모가 없어요.</p>')+'</section>';
+   }).join('');
+   renderReminderHistory();
+ }
+ function renderReminderHistory(){
+   const query=$('reminderSearch').value.trim().normalize('NFC').toLocaleLowerCase('ko-KR');
+   const completed=data.reminders.filter(r=>{
+     if(!r.done)return false;
+     if(!query)return true;
+     const recorded=Date.parse(r.completedAt);
+     const day=Number.isFinite(recorded)?new Date(recorded).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}):'';
+     const display=Number.isFinite(recorded)?completionFormat.format(recorded):'';
+     return [r.text,reminderLabels[r.type],day,display].some(value=>String(value??'').normalize('NFC').toLocaleLowerCase('ko-KR').includes(query));
+   }).sort((a,b)=>(b.completedAt??'').localeCompare(a.completedAt??''));
+   const history=completed.map(r=>{
+     const recorded=Date.parse(r.completedAt);
+     const timestamp=Number.isFinite(recorded)?'<time datetime="'+esc(r.completedAt)+'">'+completionFormat.format(recorded)+'</time>':'<small>완료 시간 기록 없음</small>';
+     return '<li class="reminder-item"><div class="completed-text"><span>'+esc(r.text)+'</span><small>'+esc(reminderLabels[r.type])+'</small>'+timestamp+'</div><button data-reminder-reopen="'+esc(r.id)+'">완료 취소</button><button data-reminder-delete="'+esc(r.id)+'">삭제</button></li>';
+   }).join('');
+   $('reminderMatches').textContent=completed.length+'건';
+   $('reminderHistory').innerHTML=history?'<ul>'+history+'</ul>':'<p class="reminder-empty">'+(query?'검색 결과가 없어요.':'완료된 메모가 없어요.')+'</p>';
+ }
+ $('reminderSearch').oninput=renderReminderHistory;
+ function clearReminderEdit(){
  editingReminder=null;
  $('reminderText').value='';
  $('reminderSave').textContent='추가';
@@ -243,21 +266,24 @@ $('reminderForm').onsubmit=async e=>{
  const type=$('reminderType').value;
  const previous=data.reminders.find(r=>r.id===editingReminder);
  const due=type==='tomorrow'?(previous?.due||new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10)):'';
- const record={id:previous?.id??(Date.now().toString(36)+Math.random().toString(36).slice(2)),text:content,type,due,done:previous?.done??false};
+ const record={id:previous?.id??(Date.now().toString(36)+Math.random().toString(36).slice(2)),text:content,type,due,done:previous?.done??false,completedAt:previous?.completedAt??null};
  const reminders=previous?data.reminders.map(r=>r.id===record.id?record:r):[record,...data.reminders];
  if(await save({...data,reminders})){clearReminderEdit();renderReminders();$('reminderText').focus()}
 };
 $('reminderCancel').onclick=()=>{clearReminderEdit();$('reminderText').focus()};
-$('reminderList').onchange=async e=>{
- const id=e.target.dataset.reminderCheck;
- if(!id)return;
- const reminders=data.reminders.map(r=>r.id===id?{...r,done:e.target.checked}:r);
- await save({...data,reminders});renderReminders();
- const control=$('reminderList').querySelector('[data-reminder-check="'+id+'"]');
- control?.focus();
-};
-$('reminderList').onclick=async e=>{
- const {reminderEdit,reminderDelete}=e.target.dataset;
+$('reminderList').onclick=$('reminderHistory').onclick=async e=>{
+ const {reminderEdit,reminderDelete,reminderComplete,reminderReopen}=e.target.dataset;
+ const changedId=reminderComplete||reminderReopen;
+ if(changedId){
+   const done=Boolean(reminderComplete);
+   const completedAt=done?new Date().toISOString():null;
+   const reminders=data.reminders.map(r=>r.id===changedId?{...r,done,completedAt}:r);
+   if(await save({...data,reminders})){
+     if(editingReminder===changedId)clearReminderEdit();
+     renderReminders();
+   }
+   return;
+ }
  if(reminderEdit){
    const record=data.reminders.find(r=>r.id===reminderEdit);
    if(!record)return;
@@ -275,12 +301,27 @@ $('reminderList').onclick=async e=>{
 };
 renderReminders();
 function render(){
+ const history=tab==='history';
  const config=settings[tab];
  const todaysLabor=data.labor.filter(r=>r.day===today);
  const todaysQty=data.qty.filter(r=>r.day===today);
  $('cards').innerHTML=[['전체 공정',data.plan.length,'건'],['지연 공정',data.plan.filter(r=>state(r)==='지연').length,'건'],['오늘 투입 공수',fmt(todaysLabor.reduce((n,r)=>n+manpower(r),0)),'공수'],['오늘 작업량 기록',todaysQty.length,'건']].map(([label,num,unit])=>'<div class="card"><span>'+label+'</span><strong>'+num+' <small style="font-size:14px">'+unit+'</small></strong></div>').join('');
- $('nav').innerHTML=Object.entries(settings).map(([id,s])=>'<button data-tab="'+id+'" aria-pressed="'+(tab===id)+'">'+s.title+'</button>').join('');
- $('heading').textContent=config.title;
+ $('nav').innerHTML=[...Object.entries(settings),['history',{title:'완료된 메모'}]].map(([id,s])=>'<button data-tab="'+id+'" aria-pressed="'+(tab===id)+'">'+s.title+'</button>').join('');
+ $('heading').textContent=history?'완료된 메모':config.title;
+ $('reminderHistoryPanel').hidden=!history;
+ $('table').hidden=history;
+ $('add').hidden=history;
+ $('export').hidden=history;
+ $('addHero').hidden=history;
+ if(history){
+   $('logViews').hidden=true;
+   $('logMonthLabel').hidden=true;
+   $('dateLabel').hidden=true;
+   $('monthly').hidden=true;
+   $('dailySummary').hidden=true;
+   renderReminderHistory();
+   return;
+ }
  $('logViews').hidden=tab!=='log';
  $('logMonthLabel').hidden=!isMonthLog();
  $('dailyLog').setAttribute('aria-pressed',String(logView==='day'));
@@ -494,7 +535,7 @@ function validRecords(records){
  );
 }
 function cloudView(){
- addHero.hidden=!cloudReady;
+ $('addHero').hidden=!cloudReady||tab==='history';
  $('workspace').hidden=!cloudReady;
  $('cloudLogin').hidden=Boolean(cloudUser);
  $('cloudControls').hidden=!cloudUser;
