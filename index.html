@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <main><section class="hero"><div><h1>오산 AMK</h1><p id="today"></p></div><button id="addHero">＋ 기록 추가</button></section><section class="panel" id="cloudPanel">
  <div class="row"><h2>기록 저장</h2><span id="cloudStatus" aria-live="polite">브라우저에 저장 중</span></div>
  <form id="cloudLogin" class="actions" hidden>
-  <label>이메일<input id="cloudEmail" type="email" autocomplete="username" required></label>
+  <label>아이디<input id="cloudUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="예: amkadmin" required></label>
   <label>비밀번호<input id="cloudPassword" type="password" autocomplete="current-password" required></label>
   <button class="primary" type="submit">로그인</button>
  </form>
@@ -479,6 +479,10 @@ render();
 
 let cloudClient, cloudUser=null, revision=null, cloudReady=false, busy=false;
 const categories=['plan','labor','qty','log','staff','reminders'];
+function accountLabel(email){
+ const suffix='@osan-amk.example';
+ return email?.endsWith(suffix)?email.slice(0,-suffix.length):email??'';
+}
 function status(message){$('cloudStatus').textContent=message}
 function validRecords(records){
  return records&&categories.every(category=>
@@ -506,7 +510,7 @@ async function loadCloud(){
    revision=row?.revision??null;
    data=row?.records??Object.fromEntries(categories.map(category=>[category,[]]));
    cloudReady=true;
-   status('연결됨 · '+cloudUser.email);
+   status('연결됨 · '+accountLabel(cloudUser.email));
  }catch{status('기록을 불러오지 못했습니다. 다시 시도해 주세요.')}
  finally{busy=false;cloudView()}
 }
@@ -529,7 +533,7 @@ async function saveCloud(next){
    if(error)throw Error('write');
    revision=row.revision;
    data=next;
-   status('저장 완료 · '+cloudUser.email);
+   status('저장 완료 · '+accountLabel(cloudUser.email));
    return true;
  }catch{status('저장 실패 · 연결을 확인하고 다시 시도해 주세요.');alert('Supabase에 저장하지 못했습니다.');return false}
  finally{busy=false}
@@ -576,18 +580,25 @@ async function initCloud(){
    else {status('계속하려면 로그인하세요.');cloudView()}
  }catch{status('로그인 서비스를 불러오지 못했습니다. 새로고침해 주세요.')}
 }
+function loginEmail(value){
+ const id=value.trim();
+ if(id.includes('@'))return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)?id:'';
+ return /^[a-z0-9][a-z0-9_-]{2,29}$/i.test(id)?id.toLowerCase()+'@osan-amk.example':'';
+}
 $('cloudLogin').onsubmit=async e=>{
  e.preventDefault();
  if(!cloudClient||busy)return;
+ const email=loginEmail($('cloudUsername').value);
+ if(!email){status('아이디는 영문, 숫자, 하이픈, 밑줄로 3~30자 입력해 주세요.');return}
  busy=true;
  status('로그인 중');
  const password=$('cloudPassword').value;
  $('cloudPassword').value='';
  try{
-   const {data:auth,error}=await cloudClient.auth.signInWithPassword({email:$('cloudEmail').value.trim(),password});
+   const {data:auth,error}=await cloudClient.auth.signInWithPassword({email,password});
    if(error||!auth.user)throw Error('login');
    cloudUser=auth.user;
- }catch{status('로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.')}
+ }catch{status('로그인하지 못했습니다. 아이디와 비밀번호를 확인해 주세요.')}
  finally{busy=false}
  if(cloudUser)await loadCloud();
 };
